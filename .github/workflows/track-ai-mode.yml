@@ -44,4 +44,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
           git diff --cached --quiet || git commit -m "AI Mode run $(date -u +%F)"
+          git pull --rebase   # pick up commits pushed during the run
           git push

@@ -19,11 +19,15 @@ from ai_mode_helpers import (answer_tables, clean_text, domain_of,
                              normalize_url, resolve_goto, source_urls)
 
 API_URL = "https://app.scrapingbee.com/api/v1/google"
-API_KEY = os.environ["SCRAPINGBEE_API_KEY"]
+API_KEY = os.environ.get("SCRAPINGBEE_API_KEY", "").strip()
+if not API_KEY:
+    raise SystemExit("SCRAPINGBEE_API_KEY is empty, so set it "
+                     "or check the repository secret")
 CONFIG = json.loads(pathlib.Path("config.json").read_text(encoding="utf-8"))
 DATA = pathlib.Path("data")
 OUTPUT = DATA / f"ai_mode_runs-{datetime.now(timezone.utc):%Y-%m}.jsonl"
 CACHE_FILE = DATA / "goto_cache.json"  # resolved links, reused across runs
+CACHE_MAX = 20_000  # newest entries kept, about 5 MB
 
 
 def mention_sentences(text, brand):
@@ -59,7 +63,7 @@ async def collect_one(api, web, sem, prompt, country, run, cache):
     answer = data.get("ai_mode_answer") or {}
     text = clean_text(answer.get("response_text"))
     if not text:  # exclude empty answers from the brand rates
-        raise RuntimeError(f"{prompt!r} [{country}] empty answer")
+        raise RuntimeError(f"{prompt!r} [{country}] empty answer ({cost} credits)")
     urls = {normalize_url(await resolve_goto(web, u, cache))
             for u in source_urls(answer)}
     mentions = {b: found for b in CONFIG["brands"]
@@ -110,15 +114,15 @@ async def main():
                     row = await job
                 except (RuntimeError, ValueError) as err:  # ValueError: bad JSON
                     failed.append(str(err))
+                    print("failed:", err, flush=True)  # logged even on a timeout
                     continue
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
                 f.flush()  # every paid answer is on disk immediately
                 rows.append(row)
-    CACHE_FILE.write_text(json.dumps(cache), encoding="utf-8")
+    newest = dict(list(cache.items())[-CACHE_MAX:])
+    CACHE_FILE.write_text(json.dumps(newest), encoding="utf-8")
     print(f"{len(rows)} answers, {sum(r['credits'] for r in rows)} credits, "
           f"{len(failed)} failed")
-    for err in failed:
-        print("  failed:", err)
     report(rows)
     if failed:
         raise SystemExit(1)  # let the scheduler mark the run as failed

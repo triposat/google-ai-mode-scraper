@@ -114,11 +114,11 @@ The tracker sends every prompt to every country in `countries`. To track prompts
 
 Brands are matched without case in the answer text, so give common-word brands a longer name, such as "Close CRM" or "monday.com" instead. In one answer, the phrase "expected close date" would have matched the brand "Close" by itself.
 
-The tracker records brands when it collects each answer, so a brand you add later counts as not mentioned in the earlier answers. Wait 7 days before you report a new brand's rate.
+The tracker records brands when it collects each answer, so a brand you add later counts as not mentioned in the earlier answers. Wait 7 days before you report a new brand's rate, and in `weekly_rates.py`, leave out the week you added or removed a brand.
 
 Mix "best X" prompts with prompts that describe the problem in your customers' words, without naming a category, because the two kinds can surface different brands.
 
-Then collect answers and build the report. The tracker prints nothing until the last answer arrives, which took about 75 seconds for 12 answers:
+Then collect answers and build the report. The tracker prints failures as they happen and a summary after the last answer arrives, which took about 75 seconds for 12 answers:
 
 ```bash
 python ai_mode_tracker.py
@@ -154,7 +154,7 @@ A rate from 3 answers has a wide confidence interval (2 of 3 is 21% to 94% at 95
 | interakt.shop | 4/6 (67%, likely 30% to 90%) |
 ```
 
-`weekly_rates.py` gives mention rates per calendar week across all history, with one DuckDB query (`python -m pip install duckdb`). It shows no confidence intervals, and the current week counts only the days so far.
+`weekly_rates.py` gives mention rates per calendar week across all history, with one DuckDB query (`python -m pip install duckdb`). Weeks start on Monday in UTC. It shows no confidence intervals, and the current week counts only the days so far.
 
 ## Run it daily on GitHub Actions
 
@@ -176,17 +176,25 @@ Run it in a private repository. A fork of a public repository is public, so your
 4. Edit `config.json` with your prompts and brands, then commit and push it. Later, edit it on GitHub, or run `git pull` before you edit it locally, because the workflow commits to the repository every day.
 5. Open the **Actions** tab and run **Track Google AI Mode visibility** once with **Run workflow** to check the setup.
 
-Runs in a private repository use your account's included GitHub Actions minutes. To read the data or run `weekly_rates.py` on your machine, run `git pull` first.
+Runs in a private repository use your account's included GitHub Actions minutes. To read the data or run `weekly_rates.py` on your machine, run `git pull` first. Run the tracker on your machine only in a separate clone, because it writes the same files in `data/` that the workflow commits.
 
 The workflow stops after 30 minutes (`timeout-minutes`). With `concurrency` set to 5, the tracker collected 12 answers in about 75 seconds, so at that pace, a 30-minute run fits about 290 answers. That's fewer than the 300 answers a day of the 50-prompt setup in the cost table below, so for that setup or a larger one, raise `concurrency` toward your plan's limit, or raise `timeout-minutes`. A run that hits the timeout is cancelled before the commit step, so that day's answers are lost.
 
-When any request fails, the tracker exits with an error, so the run shows as failed in the **Actions** tab. The report and commit steps still run, so the answers that did arrive are kept. A 401 error means the API key needs checking or the account needs more credits.
+When any request fails, the tracker exits with an error, so the run shows as failed in the **Actions** tab. The report and commit steps still run, so the answers that did arrive are kept. A 401 error means the API key needs checking or the account needs more credits. GitHub emails a failed scheduled run to whoever last changed the `cron` line in the workflow file.
 
-The tracker starts a new data file each month because GitHub rejects files over 100 MB. Each answer adds about 6 KB, so the 50-prompt setup in the cost table below writes about 55 MB a month. Above about 16K answers a month, one month's file passes 100 MB, so store `data/` outside git, for example in a database or object storage. Move old months out of the repository when you no longer need them in the report.
+The tracker starts a new data file each month because GitHub rejects files over 100 MB. Each answer adds about 6 KB, so the 50-prompt setup in the cost table below writes about 55 MB a month. Above about 16K answers a month, one month's file passes 100 MB, so store `data/` outside git, for example in a database or object storage. Move old months out of the repository when you no longer need them in the report. The link cache, `data/goto_cache.json`, keeps the newest 20K links, about 5 MB.
+
+To pick up fixes from this repository later, run these commands in your copy, and keep your own `config.json` if it conflicts:
+
+```bash
+git remote add upstream https://github.com/triposat/google-ai-mode-scraper.git
+git pull upstream main
+git push
+```
 
 ## Plan the cost
 
-With your own tracker, you choose the prompts, countries, and runs, and your credit use scales linearly with the answers you collect. Answers per run = prompts × countries × runs. Every response includes an `spb-cost` header, and the tracker logs it in the `credits` field of each row.
+Your credit use scales linearly with the answers you collect. Answers per run = prompts × countries × runs. Every response includes an `spb-cost` header, and the tracker logs it in the `credits` field of each row.
 
 | Tracking setup | Answers per 30-day month |
 |---|---|

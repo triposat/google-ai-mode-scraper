@@ -15,11 +15,12 @@ CONFIG = json.loads(pathlib.Path("config.json").read_text(encoding="utf-8"))
 
 
 def load_rows():
-    cutoff = datetime.now(timezone.utc) - timedelta(days=WINDOW_DAYS)
+    # The last WINDOW_DAYS whole UTC days, today included.
+    cutoff = str((datetime.now(timezone.utc) - timedelta(days=WINDOW_DAYS)).date())
     rows = [json.loads(line)
             for path in sorted(DATA.glob("ai_mode_runs*.jsonl"))
             for line in path.read_text(encoding="utf-8").splitlines() if line]
-    return [r for r in rows if datetime.fromisoformat(r["ts"]) >= cutoff]
+    return [r for r in rows if r["ts"][:10] > cutoff]
 
 
 def wilson(k, n, z=1.96):
