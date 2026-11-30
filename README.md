@@ -10,7 +10,7 @@ This repository has 3 parts:
 
 ## Why a plain HTTP request doesn't work
 
-A request to `google.com/search?q=...&udm=50` returns HTTP 200 with a JavaScript interstitial, not an answer. The answer streams into the page when a browser runs the page's JavaScript. The ScrapingBee Google API handles proxies and headless browsers for you and returns the AI Mode answer as structured JSON for the country and device you choose.
+A request to `google.com/search?q=...&udm=50` returns HTTP 200 with a JavaScript interstitial, not an answer. The answer appears only after a browser runs the page's JavaScript. The ScrapingBee Google API handles proxies and headless browsers for you and returns the AI Mode answer as structured JSON for the country and device you choose.
 
 ## Quickstart
 
@@ -112,7 +112,7 @@ The tracker sends every prompt to every country in `countries`. To track prompts
 
 Brands are matched without case in the answer text, so give common-word brands a longer name, such as "Close CRM" or "monday.com" instead. In one answer, the phrase "expected close date" would have matched the brand "Close" by itself.
 
-Mix "best X" prompts with prompts that describe the problem in your customers' words, without naming a category. Monday, Attio, and Nutshell each appeared in 1 of 6 answers to "our 10 person sales team keeps losing track of deals in spreadsheets, what should we do" and in none of 11 US answers to the prompt "best crm for a 10 person sales team".
+Mix "best X" prompts with prompts that describe the problem in your customers' words, without naming a category, because the two kinds can surface different brands.
 
 Then collect answers and build the report. The tracker prints nothing until the last answer arrives, which took about 75 seconds for 12 answers:
 
@@ -152,14 +152,14 @@ A rate from 3 answers has a wide confidence interval (2 of 3 is 21% to 94% at 95
 
 ## Run it daily on GitHub Actions
 
-The workflow in [`.github/workflows/track-ai-mode.yml`](.github/workflows/track-ai-mode.yml) runs the tracker on a daily schedule, at 06:17 UTC, and commits `data/` back to your fork. GitHub renders `data/REPORT.md` as a table, so the repository becomes your visibility dashboard.
+The workflow in [`.github/workflows/track-ai-mode.yml`](.github/workflows/track-ai-mode.yml) runs the tracker on a daily schedule, at 06:17 UTC, and commits `data/` back to your fork. GitHub renders `data/REPORT.md` as a table in your fork.
 
 1. Fork this repository.
 2. In your fork, open **Settings** > **Secrets and variables** > **Actions** and add a repository secret named `SCRAPINGBEE_API_KEY`.
 3. Edit `config.json` with your prompts and brands, and commit it.
 4. Open the **Actions** tab, enable workflows for the fork, and run **Track Google AI Mode visibility** once with **Run workflow** to check the setup.
 
-The workflow stops after 30 minutes (`timeout-minutes`). With `concurrency` set to 5, the tracker collected 12 answers in about 75 seconds, so a 30-minute run fits a few hundred answers. For a larger config, raise `concurrency` toward your plan's limit, or raise `timeout-minutes`. A run that hits the timeout is cancelled before the commit step, so that day's answers are lost.
+The workflow stops after 30 minutes (`timeout-minutes`). With `concurrency` set to 5, the tracker collected 12 answers in about 75 seconds, so at that pace, a 30-minute run fits a few hundred answers. For a larger config, raise `concurrency` toward your plan's limit, or raise `timeout-minutes`. A run that hits the timeout is cancelled before the commit step, so that day's answers are lost.
 
 When any request fails, the tracker exits with an error, so the run shows as failed in the **Actions** tab. The report and commit steps still run, so the answers that did arrive are kept. A 401 error means the API key needs checking or the account needs more credits.
 
@@ -167,7 +167,7 @@ GitHub disables scheduled workflows in a forked repository by default, and in a 
 
 ## Plan the cost
 
-Some AI-visibility dashboards limit how many prompts you can track, or charge extra for AI Mode. With your own tracker, you choose the prompts, countries, and runs, and your credit use scales linearly with the answers you collect. Answers per run = prompts × countries × runs. Every response includes an `spb-cost` header, and the tracker logs it in the `credits` field of each row.
+With your own tracker, you choose the prompts, countries, and runs, and your credit use scales linearly with the answers you collect. Answers per run = prompts × countries × runs. Every response includes an `spb-cost` header, and the tracker logs it in the `credits` field of each row.
 
 | Tracking setup | Answers per 30-day month |
 |---|---|
@@ -195,7 +195,7 @@ In Cursor or another MCP client, add the same URL in its MCP settings. The answe
 
 ## Compare AI Mode with Google's organic results and ChatGPT
 
-Set `PROMPT` in `compare_engines.py` and run `python compare_engines.py`. It sends the prompt to AI Mode, a classic Google search, and ChatGPT through the [ScrapingBee ChatGPT API](https://www.scrapingbee.com/documentation/chatgpt/), and compares the cited domains. AI Mode cited many domains outside the organic top 10, and few that ChatGPT also cited, so track each engine as its own channel. The [ScrapingBee Gemini API](https://www.scrapingbee.com/features/gemini/) covers Gemini with the same key.
+Set `PROMPT` in `compare_engines.py` and run `python compare_engines.py`. It sends the prompt to AI Mode, a classic Google search, and ChatGPT through the [ScrapingBee ChatGPT API](https://www.scrapingbee.com/documentation/chatgpt/), and compares the cited domains, so you can see which sources each engine cites for your prompt. The [ScrapingBee Gemini API](https://www.scrapingbee.com/features/gemini/) covers Gemini with the same key.
 
 ## Files
 
