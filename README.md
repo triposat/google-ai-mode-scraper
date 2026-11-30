@@ -14,7 +14,7 @@ A request to `google.com/search?q=...&udm=50` returns HTTP 200 with a JavaScript
 
 ## Quickstart
 
-You need Python 3.11 or later, Git, and a ScrapingBee API key. Check Python with `python3 --version`, or `py --version` on Windows. The `python3` included with macOS is older, so install a current Python from python.org or Homebrew if it reports 3.10 or earlier. On Debian or Ubuntu, also install the `python3-venv` package with `sudo apt install python3-venv`. [Create an account](https://dashboard.scrapingbee.com/account/register) to get free API credits, no credit card required, and confirm your email address.
+You need Python 3.11 or later, Git, and a ScrapingBee API key. [Create an account](https://dashboard.scrapingbee.com/account/register) to get free API credits, no credit card required, and confirm your email address. Check Python with `python3 --version`, or `py --version` on Windows. The `python3` included with macOS is older, so install a current Python from python.org or Homebrew if it reports 3.10 or earlier. On Debian or Ubuntu, also install the `python3-venv` package with `sudo apt install python3-venv`.
 
 ```bash
 git clone https://github.com/triposat/google-ai-mode-scraper.git
@@ -40,7 +40,7 @@ python first_request.py
 
 If PowerShell's execution policy blocks the activation script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once. The activation and the environment variable last only for the current terminal session, so in a new terminal, activate `.venv` and set the variable again.
 
-If `first_request.py` raises `KeyError: 'SCRAPINGBEE_API_KEY'`, the environment variable isn't set in this terminal. An HTTP 401 error means the key is invalid or the account needs more credits.
+If `first_request.py` raises `KeyError: 'SCRAPINGBEE_API_KEY'`, the environment variable isn't set in this terminal. An HTTP 401 error means the key is invalid or the account needs more credits. An HTTP 500 error means that request failed and wasn't charged, so run it again.
 
 The request sends one prompt to the [Google API endpoint](https://www.scrapingbee.com/documentation/google-api/) with `search_type=ai_mode`:
 
@@ -118,7 +118,7 @@ The tracker records brands when it collects each answer, so a brand you add late
 
 Mix "best X" prompts with prompts that describe the problem in your customers' words, without naming a category, because the two kinds can surface different brands.
 
-Then collect answers and build the report. The tracker prints failures as they happen and a summary after the last answer arrives, which took about 75 seconds for 12 answers:
+Then collect answers and build the report. The tracker prints failures as they happen and a summary after the last answer arrives, which took about 75 seconds for the 12 answers of the included `config.json`:
 
 ```bash
 python ai_mode_tracker.py
@@ -219,6 +219,7 @@ Set `PROMPT` in `compare_engines.py` and run `python compare_engines.py`. It sen
 | `weekly_rates.py` | Weekly mention rates per prompt, country, and brand with DuckDB |
 | `compare_engines.py` | AI Mode vs classic results vs ChatGPT for one prompt |
 | `config.json` | Prompts, brands, countries, runs, concurrency |
+| `pyproject.toml` | Python version and dependencies |
 | `output-sample.json` | A shortened real AI Mode response |
 
 ## FAQ
