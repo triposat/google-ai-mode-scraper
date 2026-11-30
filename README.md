@@ -6,7 +6,7 @@ This repository has 3 parts:
 
 - **A first request** that returns one AI Mode answer as JSON (`first_request.py`).
 - **A visibility tracker** that samples each prompt several times per country and records brand mentions and cited domains (`ai_mode_tracker.py`, `report.py`).
-- **A GitHub Actions workflow** that runs the tracker on a daily schedule and commits a Markdown report to your fork, with no server to manage.
+- **A GitHub Actions workflow** that runs the tracker on a daily schedule and commits a Markdown report to your repository, with no server to manage.
 
 ## Why a plain HTTP request doesn't work
 
@@ -89,7 +89,7 @@ Read `links` and `citations` with `.get()`, because some answers lack one of the
 
 The API returns source links exactly as Google serves them, and most URLs in `links` are `https://www.google.com/goto?url=...` redirects. A `GET` request that doesn't follow redirects returns the destination in the `Location` header. A `HEAD` request returns HTTP 200 with no `Location` header, so it can't resolve them. [Our guide to Google's /goto redirect URLs](https://www.scrapingbee.com/blog/google-goto-redirect-urls/) covers the token format. At high volume, resolve only the links you report on, lower `GOTO_LIMIT` in `ai_mode_helpers.py`, and spread the lookups across the day, because Google can rate-limit an IP address that sends too many requests and serve its `/sorry` page instead.
 
-`ai_mode_helpers.resolve_goto()` resolves each unique link once, caches the result, and sends at most 5 concurrently, because each one is a request to Google. A link that doesn't resolve is kept and labeled `unresolved`, so a timeout never appears as a `google.com` citation.
+`ai_mode_helpers.resolve_goto()` resolves each unique link once, caches the result, and sends at most 5 concurrently, because each one is a request from your machine to Google, not through ScrapingBee. It resolves only google.com/goto links and returns any other URL unchanged. A link that doesn't resolve is kept and labeled `unresolved`, so a timeout never appears as a `google.com` citation.
 
 ## Track brand visibility
 
@@ -108,7 +108,7 @@ Edit [`config.json`](config.json) with your prompts, the brands to look for, the
 }
 ```
 
-The tracker sends every prompt to every country in `countries`. To track prompts in another language, such as German, run a second copy of the repository folder with German prompts and `"countries": ["de"]`. For the daily workflow, push that copy to a second repository, because GitHub allows only one fork of a repository per account.
+The tracker sends every prompt to every country in `countries`. To track prompts in another language, such as German, run a second copy of the repository folder with German prompts and `"countries": ["de"]`. For the daily workflow, push that copy to a second private repository.
 
 Brands are matched without case in the answer text, so give common-word brands a longer name, such as "Close CRM" or "monday.com" instead. In one answer, the phrase "expected close date" would have matched the brand "Close" by itself.
 
@@ -121,7 +121,7 @@ python ai_mode_tracker.py
 python report.py
 ```
 
-The tracker appends each answer as one line to `data/ai_mode_runs.jsonl`, a JSON Lines file, so you can show the exact answers that produced any rate. Each row holds the full answer, the resolved URLs, the brands found, every sentence that names each brand (`mentions`), and the credits used. Each answer is written as soon as it arrives, so one failed request never discards answers you already paid for. If Google returns no answer text, the tracker counts it as a failure and excludes it from the brand rates.
+The tracker appends each answer as one line to a monthly JSON Lines file, such as `data/ai_mode_runs-2026-11.jsonl`, so you can show the exact answers that produced any rate. Each row holds the full answer, the resolved URLs, the brands found, every sentence that names each brand (`mentions`), and the credits used. Each answer is written as soon as it arrives, so one failed request never discards answers you already paid for. If Google returns no answer text, the tracker counts it as a failure and excludes it from the brand rates.
 
 A mention isn't a recommendation. Across 2 tracker runs, Salesforce was named in all 12 CRM answers (5 distinct texts), and 11 of them advised against it for a 10-person team, for example "Avoid massive enterprise suites like Salesforce at this size." Read the `mentions` sentences before you report a rate.
 
@@ -152,18 +152,31 @@ A rate from 3 answers has a wide confidence interval (2 of 3 is 21% to 94% at 95
 
 ## Run it daily on GitHub Actions
 
-The workflow in [`.github/workflows/track-ai-mode.yml`](.github/workflows/track-ai-mode.yml) runs the tracker on a daily schedule, at 06:17 UTC, and commits `data/` back to your fork. GitHub renders `data/REPORT.md` as a table in your fork.
+The workflow in [`.github/workflows/track-ai-mode.yml`](.github/workflows/track-ai-mode.yml) runs the tracker on a daily schedule, at 06:17 UTC, and commits `data/` back to your repository. GitHub renders `data/REPORT.md` as a table.
 
-1. Fork this repository.
-2. In your fork, open **Settings** > **Secrets and variables** > **Actions** and add a repository secret named `SCRAPINGBEE_API_KEY`.
-3. Edit `config.json` with your prompts and brands, and commit it.
-4. Open the **Actions** tab, enable workflows for the fork, and run **Track Google AI Mode visibility** once with **Run workflow** to check the setup.
+Run it in a private repository. A fork of a public repository is public, so your `config.json`, `data/`, and Actions logs would be visible to anyone.
+
+1. Create an empty private repository on GitHub, without a README.
+2. Copy this repository into it. If you already cloned it for the quickstart, run the last 2 commands in that folder.
+
+   ```bash
+   git clone https://github.com/triposat/google-ai-mode-scraper.git
+   cd google-ai-mode-scraper
+   git remote set-url origin https://github.com/YOUR_ACCOUNT/YOUR_PRIVATE_REPO.git
+   git push -u origin main
+   ```
+
+3. In your repository, open **Settings** > **Secrets and variables** > **Actions** and add a repository secret named `SCRAPINGBEE_API_KEY`.
+4. Edit `config.json` with your prompts and brands, then commit and push it.
+5. Open the **Actions** tab and run **Track Google AI Mode visibility** once with **Run workflow** to check the setup.
+
+Runs in a private repository use your account's included GitHub Actions minutes.
 
 The workflow stops after 30 minutes (`timeout-minutes`). With `concurrency` set to 5, the tracker collected 12 answers in about 75 seconds, so at that pace, a 30-minute run fits a few hundred answers. For a larger config, raise `concurrency` toward your plan's limit, or raise `timeout-minutes`. A run that hits the timeout is cancelled before the commit step, so that day's answers are lost.
 
 When any request fails, the tracker exits with an error, so the run shows as failed in the **Actions** tab. The report and commit steps still run, so the answers that did arrive are kept. A 401 error means the API key needs checking or the account needs more credits.
 
-GitHub disables scheduled workflows in a forked repository by default, and in a public repository after 60 days without repository activity. If that happens, enable the workflow again in the **Actions** tab.
+The tracker starts a new data file each month because GitHub rejects files over 100 MB. Each answer adds about 6 KB, so the 50-prompt setup in the cost table below writes about 55 MB a month. Above about 16K answers a month, one month's file passes 100 MB, so store `data/` outside git, for example in a database or object storage. Move old months out of the repository when you no longer need them in the report.
 
 ## Plan the cost
 
@@ -187,7 +200,7 @@ Set `PROMPT` in `compare_engines.py` and run `python compare_engines.py`. It sen
 |---|---|
 | `first_request.py` | One AI Mode request, printed |
 | `ai_mode_helpers.py` | Text cleaning, source merging, URL normalization, `/goto` resolution |
-| `ai_mode_tracker.py` | Repeated sampling per prompt and country, written to `data/ai_mode_runs.jsonl` |
+| `ai_mode_tracker.py` | Repeated sampling per prompt and country, written to monthly files in `data/` |
 | `report.py` | 7-day Markdown report in `data/REPORT.md`, with confidence intervals |
 | `weekly_rates.py` | Weekly mention rates per prompt, country, and brand with DuckDB |
 | `compare_engines.py` | AI Mode vs classic results vs ChatGPT for one prompt |

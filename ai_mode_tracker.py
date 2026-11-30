@@ -1,7 +1,8 @@
 """Track brand mentions and cited sources in Google AI Mode answers.
 
 Reads prompts, brands, countries and runs from config.json, appends one
-JSON line per answer to data/ai_mode_runs.jsonl, and prints a summary.
+JSON line per answer to a monthly file in data/ (for example
+data/ai_mode_runs-2026-11.jsonl), and prints a summary.
 """
 import asyncio
 import hashlib
@@ -21,7 +22,7 @@ API_URL = "https://app.scrapingbee.com/api/v1/google"
 API_KEY = os.environ["SCRAPINGBEE_API_KEY"]
 CONFIG = json.loads(pathlib.Path("config.json").read_text(encoding="utf-8"))
 DATA = pathlib.Path("data")
-OUTPUT = DATA / "ai_mode_runs.jsonl"
+OUTPUT = DATA / f"ai_mode_runs-{datetime.now(timezone.utc):%Y-%m}.jsonl"
 CACHE_FILE = DATA / "goto_cache.json"  # resolved links, reused across runs
 
 

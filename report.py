@@ -1,4 +1,4 @@
-"""Turn data/ai_mode_runs.jsonl into data/REPORT.md, a table GitHub renders.
+"""Turn the monthly data/ai_mode_runs-*.jsonl files into data/REPORT.md.
 
 For every prompt and country, the report shows how often each brand was
 mentioned and which domains were cited, over the last WINDOW_DAYS days.
@@ -15,11 +15,10 @@ CONFIG = json.loads(pathlib.Path("config.json").read_text(encoding="utf-8"))
 
 
 def load_rows():
-    path = DATA / "ai_mode_runs.jsonl"
-    if not path.exists():
-        return []
     cutoff = datetime.now(timezone.utc) - timedelta(days=WINDOW_DAYS)
-    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    rows = [json.loads(line)
+            for path in sorted(DATA.glob("ai_mode_runs*.jsonl"))
+            for line in path.read_text(encoding="utf-8").splitlines() if line]
     return [r for r in rows if datetime.fromisoformat(r["ts"]) >= cutoff]
 
 

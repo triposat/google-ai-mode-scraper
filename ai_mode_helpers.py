@@ -58,7 +58,10 @@ def domain_of(url):
 
 async def resolve_goto(client, url, cache):
     """Return the destination of a google.com/goto link, or the link itself."""
-    if "/goto?" not in url:
+    parts = urlsplit(url)
+    host = (parts.hostname or "").removeprefix("www.")
+    if not (re.fullmatch(r"google\.[a-z]{2,3}(\.[a-z]{2})?", host)
+            and parts.path == "/goto"):
         return url
     if url in cache:
         return cache[url]

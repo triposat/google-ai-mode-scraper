@@ -4,7 +4,7 @@ duckdb.sql("""
     WITH runs AS (
         SELECT date_trunc('week', ts::TIMESTAMP)::DATE AS week,
                prompt, country, brands
-        FROM read_json_auto('data/ai_mode_runs.jsonl')
+        FROM read_json_auto('data/ai_mode_runs*.jsonl')
     ),
     totals AS (
         SELECT week, prompt, country, count(*) AS answers
