@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 WINDOW_DAYS = 7
 DATA = pathlib.Path("data")
-CONFIG = json.loads(pathlib.Path("config.json").read_text())
+CONFIG = json.loads(pathlib.Path("config.json").read_text(encoding="utf-8"))
 
 
 def load_rows():
@@ -19,7 +19,7 @@ def load_rows():
     if not path.exists():
         return []
     cutoff = datetime.now(timezone.utc) - timedelta(days=WINDOW_DAYS)
-    rows = [json.loads(line) for line in path.read_text().splitlines() if line]
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
     return [r for r in rows if datetime.fromisoformat(r["ts"]) >= cutoff]
 
 
@@ -73,7 +73,7 @@ def build(rows):
 if __name__ == "__main__":
     rows = load_rows()
     if rows:
-        (DATA / "REPORT.md").write_text(build(rows))
+        (DATA / "REPORT.md").write_text(build(rows), encoding="utf-8")
         print(f"wrote data/REPORT.md from {len(rows)} answers")
     else:
         print("no answers in the window yet")

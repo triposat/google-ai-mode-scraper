@@ -19,7 +19,7 @@ from ai_mode_helpers import (answer_tables, clean_text, domain_of,
 
 API_URL = "https://app.scrapingbee.com/api/v1/google"
 API_KEY = os.environ["SCRAPINGBEE_API_KEY"]
-CONFIG = json.loads(pathlib.Path("config.json").read_text())
+CONFIG = json.loads(pathlib.Path("config.json").read_text(encoding="utf-8"))
 DATA = pathlib.Path("data")
 OUTPUT = DATA / "ai_mode_runs.jsonl"
 CACHE_FILE = DATA / "goto_cache.json"  # resolved links, reused across runs
@@ -95,7 +95,7 @@ def report(rows):
 async def main():
     DATA.mkdir(exist_ok=True)
     sem = asyncio.Semaphore(CONFIG["concurrency"])
-    cache = json.loads(CACHE_FILE.read_text()) if CACHE_FILE.exists() else {}
+    cache = json.loads(CACHE_FILE.read_text(encoding="utf-8")) if CACHE_FILE.exists() else {}
     rows, failed = [], []
     headers = {"Authorization": f"Bearer {API_KEY}"}
     async with httpx.AsyncClient(headers=headers) as api, \
@@ -113,7 +113,7 @@ async def main():
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
                 f.flush()  # every paid answer is on disk immediately
                 rows.append(row)
-    CACHE_FILE.write_text(json.dumps(cache))
+    CACHE_FILE.write_text(json.dumps(cache), encoding="utf-8")
     print(f"{len(rows)} answers, {sum(r['credits'] for r in rows)} credits, "
           f"{len(failed)} failed")
     for err in failed:

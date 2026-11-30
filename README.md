@@ -57,7 +57,7 @@ response = httpx.get(
     headers={"Authorization": f"Bearer {os.environ['SCRAPINGBEE_API_KEY']}"},
     timeout=150,
 )
-answer = response.json()["ai_mode_answer"]
+answer = response.json().get("ai_mode_answer") or {}
 ```
 
 | Parameter | Notes |
@@ -108,7 +108,7 @@ Edit [`config.json`](config.json) with your prompts, the brands to look for, the
 }
 ```
 
-The tracker sends every prompt to every country in `countries`. To track prompts in another language, such as German, run a second copy of the repository folder with German prompts and `"countries": ["de"]`.
+The tracker sends every prompt to every country in `countries`. To track prompts in another language, such as German, run a second copy of the repository folder with German prompts and `"countries": ["de"]`. For the daily workflow, push that copy to a second repository, because GitHub allows only one fork of a repository per account.
 
 Brands are matched without case in the answer text, so give common-word brands a longer name, such as "Close CRM" or "monday.com" instead. In one answer, the phrase "expected close date" would have matched the brand "Close" by itself.
 
@@ -129,7 +129,7 @@ Shopping and software answers can include a comparison table, sometimes with pri
 
 A rate from 3 answers has a wide confidence interval (2 of 3 is 21% to 94% at 95% confidence). Run the tracker daily and read rates per week. Identical answers often repeat, so check the distinct-text count in the report before you trust a narrow interval.
 
-`report.py` writes `data/REPORT.md` for the last 7 days, with a confidence interval for each rate. A brand that appears in no answer doesn't appear in the brand table. That's a result, not an error, and the domain table still shows which pages AI Mode cited. Domains are grouped by hostname, so uk.jbl.com and jbl.com count separately. `weekly_rates.py` gives the same weekly rates with one DuckDB query (`python -m pip install duckdb`). A section of a real report looks like this:
+`report.py` writes `data/REPORT.md` for the last 7 days, with a confidence interval for each rate. A brand that appears in no answer doesn't appear in the brand table. That's a result, not an error, and the domain table still shows which pages AI Mode cited. Domains are grouped by hostname, so uk.jbl.com and jbl.com count separately. `weekly_rates.py` gives mention rates per calendar week across all history, with one DuckDB query (`python -m pip install duckdb`). A section of a real report looks like this:
 
 ```text
 ## best crm for a 10 person sales team [gb]
@@ -177,25 +177,9 @@ With your own tracker, you choose the prompts, countries, and runs, and your cre
 
 Multiply the answers by the `spb-cost` value from your test run, and match the monthly total to a plan on the [ScrapingBee pricing page](https://www.scrapingbee.com/pricing/). Keep `concurrency` below the `max_concurrency` value from the `/usage` endpoint.
 
-## Ask AI Mode from your coding agent
-
-The remote [ScrapingBee MCP server](https://www.scrapingbee.com/documentation/remote-mcp/) exposes the same Google API through the Model Context Protocol (MCP) to Claude Code, Cursor, and other MCP clients. Its `get_google_search_results` tool accepts `search_type=ai_mode` and returns the same `ai_mode_answer` JSON. In Claude Code, add the server with one command:
-
-```bash
-claude mcp add --transport http scrapingbee https://mcp.scrapingbee.com/mcp
-```
-
-The first time the agent uses a tool, a ScrapingBee sign-in page opens, and you paste your API key there once. To skip the sign-in page, for example on a server, run this command instead:
-
-```bash
-claude mcp add --transport http scrapingbee https://mcp.scrapingbee.com/mcp --header "Authorization: Bearer YOUR_API_KEY"
-```
-
-In Cursor or another MCP client, add the same URL in its MCP settings. The answer JSON is compact, 7 to 13 KB per answer in our runs, so it fits easily in the agent's context window. Don't enable the tool's `add_html` option for agent work, and use it in scripts when you need the answer tables.
-
 ## Compare AI Mode with Google's organic results and ChatGPT
 
-Set `PROMPT` in `compare_engines.py` and run `python compare_engines.py`. It sends the prompt to AI Mode, a classic Google search, and ChatGPT through the [ScrapingBee ChatGPT API](https://www.scrapingbee.com/documentation/chatgpt/), and compares the cited domains, so you can see which sources each engine cites for your prompt. The [ScrapingBee Gemini API](https://www.scrapingbee.com/features/gemini/) covers Gemini with the same key.
+Set `PROMPT` in `compare_engines.py` and run `python compare_engines.py`. It sends the prompt to AI Mode, a classic Google search, and ChatGPT through the [ScrapingBee ChatGPT API](https://www.scrapingbee.com/documentation/chatgpt/), and prints AI Mode's cited domains, plus which of them also appear in the organic top 10 and in ChatGPT's citations.
 
 ## Files
 
@@ -215,14 +199,6 @@ Set `PROMPT` in `compare_engines.py` and run `python compare_engines.py`. It sen
 ### Is there a Google AI Mode API?
 
 Google doesn't document a public API that returns AI Mode answers. With grounding, the Gemini API can base its responses on Google Search results, but those responses aren't the answers AI Mode shows. The ScrapingBee Google API with `search_type=ai_mode` returns the AI Mode answer and its citations as JSON.
-
-### How do I force Google into AI Mode?
-
-In a browser, go to `google.com/aimode`, or add the undocumented `udm=50` parameter to any Google search URL. From a script, a plain HTTP request to either URL returns a JavaScript interstitial, a page that asks the browser to enable JavaScript, instead of the answer. The ScrapingBee Google API returns the AI Mode answer when you set `search_type=ai_mode`.
-
-### How do I scrape Google AI Overviews?
-
-AI Overviews appear on the classic results page, not in AI Mode. Send a classic search to the ScrapingBee Google API and read the `ai_overviews` field. Add `expand_aio=true` when Google shows the overview collapsed.
 
 ### How do I track local answers?
 

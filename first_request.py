@@ -16,7 +16,9 @@ response = httpx.get(
 )
 response.raise_for_status()
 
-answer = response.json()["ai_mode_answer"]
+answer = response.json().get("ai_mode_answer") or {}
+if not answer.get("response_text"):
+    raise SystemExit("AI Mode returned no answer, so run it again")
 print("credits:", response.headers["spb-cost"])
 print(answer["response_text"][:300], "...\n")
 for link in answer.get("links", [])[:3]:
