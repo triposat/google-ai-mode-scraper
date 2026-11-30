@@ -1,0 +1,237 @@
+# Google AI Mode scraper
+
+Scrape Google AI Mode answers, citations, and real source URLs as JSON with the [ScrapingBee Google API](https://www.scrapingbee.com/scrapers/google-ai-mode-api/), then track which brands and pages AI Mode mentions across runs and countries.
+
+This repository has 3 parts:
+
+- **A first request** that returns one AI Mode answer as JSON (`first_request.py`).
+- **A visibility tracker** that samples each prompt several times per country and records brand mentions and cited domains (`ai_mode_tracker.py`, `report.py`).
+- **A GitHub Actions workflow** that runs the tracker on a daily schedule and commits a Markdown report to your fork, with no server to manage.
+
+## Why a plain HTTP request doesn't work
+
+A request to `google.com/search?q=...&udm=50` returns HTTP 200 with a JavaScript interstitial, not an answer. The answer streams into the page when a browser runs the page's JavaScript. The ScrapingBee Google API handles proxies and headless browsers for you and returns the AI Mode answer as structured JSON for the country and device you choose.
+
+## Quickstart
+
+You need Python 3.11 or later and a ScrapingBee API key. Check with `python3 --version`, or `py --version` on Windows. The `python3` included with macOS is older, so install a current Python from python.org or Homebrew if it reports 3.10 or earlier. On Debian or Ubuntu, also install the `python3-venv` package with `sudo apt install python3-venv`. [Create an account](https://dashboard.scrapingbee.com/account/register) to get free API credits, no credit card required, and confirm your email address.
+
+```bash
+git clone https://github.com/triposat/google-ai-mode-scraper.git
+cd google-ai-mode-scraper
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install "httpx>=0.27" "selectolax>=1.0"
+export SCRAPINGBEE_API_KEY="YOUR_API_KEY"
+python first_request.py
+```
+
+On Windows PowerShell, run these commands instead:
+
+```powershell
+git clone https://github.com/triposat/google-ai-mode-scraper.git
+cd google-ai-mode-scraper
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install "httpx>=0.27" "selectolax>=1.0"
+$env:SCRAPINGBEE_API_KEY="YOUR_API_KEY"
+python first_request.py
+```
+
+If PowerShell's execution policy blocks the activation script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once. The activation and the environment variable last only for the current terminal session, so in a new terminal, activate `.venv` and set the variable again.
+
+If `first_request.py` raises `KeyError: 'SCRAPINGBEE_API_KEY'`, the environment variable isn't set in this terminal. An HTTP 401 error means the key is invalid or the account needs more credits.
+
+The request sends one prompt to the [Google API endpoint](https://www.scrapingbee.com/documentation/google-api/) with `search_type=ai_mode`:
+
+```python
+response = httpx.get(
+    "https://app.scrapingbee.com/api/v1/google",
+    params={
+        "search": "how to fix a leaking kitchen faucet",
+        "search_type": "ai_mode",
+        "country_code": "us",
+        "device": "desktop",
+        "light_request": "true",
+    },
+    headers={"Authorization": f"Bearer {os.environ['SCRAPINGBEE_API_KEY']}"},
+    timeout=150,
+)
+answer = response.json()["ai_mode_answer"]
+```
+
+| Parameter | Notes |
+|---|---|
+| `search` | The prompt |
+| `search_type` | `ai_mode` |
+| `country_code` | ISO 3166-1 code, `us` by default |
+| `device` | `desktop` (default) or `mobile` |
+| `light_request` | `true` (the default, faster and uses fewer credits than `false`, though the docs note some content may be missing) or `false`. The [Google API docs](https://www.scrapingbee.com/documentation/google-api/) list the credit cost of both |
+| `add_html` | `true` adds the full page, with the answer tables, in the `html` field |
+
+Authentication is the `Authorization: Bearer` header. Every response includes an `spb-cost` header with the credits that the request used.
+
+## What the API returns
+
+Read `ai_mode_answer` for AI Mode results. Classic searches use other keys, such as `organic_results` and `ai_overviews`. [`output-sample.json`](output-sample.json) is a shortened real response.
+
+| Field | What it holds |
+|---|---|
+| `ai_mode_answer.response_text` | The answer text, with `[Highlight start]` and `[Highlight end]` markers |
+| `ai_mode_answer.citations` | Passages from the answer, each with its source URLs |
+| `ai_mode_answer.links` | Source cards with a `publisher` name, a `text` title, and a `url` |
+| `ai_mode_answer.prompt` | The prompt that Google answered |
+| `meta_data.url` | The Google search URL that returned the answer |
+
+Read `links` and `citations` with `.get()`, because some answers lack one of these keys, and merge both. Each list can hold URLs that the other lacks.
+
+## Resolve google.com/goto links
+
+The API returns source links exactly as Google serves them, and most URLs in `links` are `https://www.google.com/goto?url=...` redirects. A `GET` request that doesn't follow redirects returns the destination in the `Location` header. A `HEAD` request returns HTTP 200 with no `Location` header, so it can't resolve them. [Our guide to Google's /goto redirect URLs](https://www.scrapingbee.com/blog/google-goto-redirect-urls/) covers the token format. At high volume, resolve only the links you report on, lower `GOTO_LIMIT` in `ai_mode_helpers.py`, and spread the lookups across the day, because Google can rate-limit an IP address that sends too many requests and serve its `/sorry` page instead.
+
+`ai_mode_helpers.resolve_goto()` resolves each unique link once, caches the result, and sends at most 5 concurrently, because each one is a request to Google. A link that doesn't resolve is kept and labeled `unresolved`, so a timeout never appears as a `google.com` citation.
+
+## Track brand visibility
+
+AI Mode can return a different answer to the same request, so one sample shows you one possible answer. In 5 identical requests for a headphones prompt, AI Mode returned 3 different answer texts, and no domain was cited in all 5. The tracker treats visibility as a rate, such as "mentioned in 3 of 5 runs" per prompt and country.
+
+Edit [`config.json`](config.json) with your prompts, the brands to look for, the countries, and the number of runs:
+
+```json
+{
+  "prompts": ["best crm for a 10 person sales team"],
+  "brands": ["HubSpot", "Pipedrive", "Zoho", "Salesforce"],
+  "countries": ["us", "gb"],
+  "runs": 3,
+  "concurrency": 5,
+  "add_html": true
+}
+```
+
+The tracker sends every prompt to every country in `countries`. To track prompts in another language, such as German, run a second copy of the repository folder with German prompts and `"countries": ["de"]`.
+
+Brands are matched without case in the answer text, so give common-word brands a longer name, such as "Close CRM" or "monday.com" instead. In one answer, the phrase "expected close date" would have matched the brand "Close" by itself.
+
+Mix "best X" prompts with prompts that describe the problem in your customers' words, without naming a category. Monday, Attio, and Nutshell each appeared in 1 of 6 answers to "our 10 person sales team keeps losing track of deals in spreadsheets, what should we do" and in none of 11 US answers to the prompt "best crm for a 10 person sales team".
+
+Then collect answers and build the report. The tracker prints nothing until the last answer arrives, which took about 75 seconds for 12 answers:
+
+```bash
+python ai_mode_tracker.py
+python report.py
+```
+
+The tracker appends each answer as one line to `data/ai_mode_runs.jsonl`, a JSON Lines file, so you can show the exact answers that produced any rate. Each row holds the full answer, the resolved URLs, the brands found, every sentence that names each brand (`mentions`), and the credits used. Each answer is written as soon as it arrives, so one failed request never discards answers you already paid for. If Google returns no answer text, the tracker counts it as a failure and excludes it from the brand rates.
+
+A mention isn't a recommendation. Across 2 tracker runs, Salesforce was named in all 12 CRM answers (5 distinct texts), and 11 of them advised against it for a 10-person team, for example "Avoid massive enterprise suites like Salesforce at this size." Read the `mentions` sentences before you report a rate.
+
+Shopping and software answers can include a comparison table, sometimes with prices. The tracker requests `add_html=true` and stores each table in a `tables` field, separate from the answer text in `response_text`. Each response is then 1 to 2 MB, so set `"add_html": false` in `config.json` if your prompts don't produce tables.
+
+A rate from 3 answers has a wide confidence interval (2 of 3 is 21% to 94% at 95% confidence). Run the tracker daily and read rates per week. Identical answers often repeat, so check the distinct-text count in the report before you trust a narrow interval.
+
+`report.py` writes `data/REPORT.md` for the last 7 days, with a confidence interval for each rate. A brand that appears in no answer doesn't appear in the brand table. That's a result, not an error, and the domain table still shows which pages AI Mode cited. Domains are grouped by hostname, so uk.jbl.com and jbl.com count separately. `weekly_rates.py` gives the same weekly rates with one DuckDB query (`python -m pip install duckdb`). A section of a real report looks like this:
+
+```text
+## best crm for a 10 person sales team [gb]
+
+6 answers, 3 distinct texts.
+
+| Brand | Mentioned in |
+|---|---|
+| HubSpot | 6/6 (100%, likely 61% to 100%) |
+| Pipedrive | 6/6 (100%, likely 61% to 100%) |
+| Zoho | 4/6 (67%, likely 30% to 90%) |
+| Salesforce | 6/6 (100%, likely 61% to 100%) |
+
+| Most cited domains | Cited in |
+|---|---|
+| reddit.com | 5/6 (83%, likely 44% to 97%) |
+| aicrm.co.uk | 4/6 (67%, likely 30% to 90%) |
+| interakt.shop | 4/6 (67%, likely 30% to 90%) |
+```
+
+## Run it daily on GitHub Actions
+
+The workflow in [`.github/workflows/track-ai-mode.yml`](.github/workflows/track-ai-mode.yml) runs the tracker on a daily schedule, at 06:17 UTC, and commits `data/` back to your fork. GitHub renders `data/REPORT.md` as a table, so the repository becomes your visibility dashboard.
+
+1. Fork this repository.
+2. In your fork, open **Settings** > **Secrets and variables** > **Actions** and add a repository secret named `SCRAPINGBEE_API_KEY`.
+3. Edit `config.json` with your prompts and brands, and commit it.
+4. Open the **Actions** tab, enable workflows for the fork, and run **Track Google AI Mode visibility** once with **Run workflow** to check the setup.
+
+The workflow stops after 30 minutes (`timeout-minutes`). With `concurrency` set to 5, the tracker collected 12 answers in about 75 seconds, so a 30-minute run fits a few hundred answers. For a larger config, raise `concurrency` toward your plan's limit, or raise `timeout-minutes`. A run that hits the timeout is cancelled before the commit step, so that day's answers are lost.
+
+When any request fails, the tracker exits with an error, so the run shows as failed in the **Actions** tab. The report and commit steps still run, so the answers that did arrive are kept. A 401 error means the API key needs checking or the account needs more credits.
+
+GitHub disables scheduled workflows in a forked repository by default, and in a public repository after 60 days without repository activity. If that happens, enable the workflow again in the **Actions** tab.
+
+## Plan the cost
+
+Some AI-visibility dashboards limit how many prompts you can track, or charge extra for AI Mode. With your own tracker, you choose the prompts, countries, and runs, and your credit use scales linearly with the answers you collect. Answers per run = prompts × countries × runs. Every response includes an `spb-cost` header, and the tracker logs it in the `credits` field of each row.
+
+| Tracking setup | Answers per 30-day month |
+|---|---|
+| 10 prompts, 2 countries, 3 runs per day | 1.8K |
+| 50 prompts, 2 countries, 3 runs per day | 9K |
+| 200 prompts, 3 countries, 3 runs per day | 54K |
+
+Multiply the answers by the `spb-cost` value from your test run, and match the monthly total to a plan on the [ScrapingBee pricing page](https://www.scrapingbee.com/pricing/). Keep `concurrency` below the `max_concurrency` value from the `/usage` endpoint.
+
+## Ask AI Mode from your coding agent
+
+The remote [ScrapingBee MCP server](https://www.scrapingbee.com/documentation/remote-mcp/) exposes the same Google API through the Model Context Protocol (MCP) to Claude Code, Cursor, and other MCP clients. Its `get_google_search_results` tool accepts `search_type=ai_mode` and returns the same `ai_mode_answer` JSON. In Claude Code, add the server with one command:
+
+```bash
+claude mcp add --transport http scrapingbee https://mcp.scrapingbee.com/mcp
+```
+
+The first time the agent uses a tool, a ScrapingBee sign-in page opens, and you paste your API key there once. To skip the sign-in page, for example on a server, run this command instead:
+
+```bash
+claude mcp add --transport http scrapingbee https://mcp.scrapingbee.com/mcp --header "Authorization: Bearer YOUR_API_KEY"
+```
+
+In Cursor or another MCP client, add the same URL in its MCP settings. The answer JSON is compact, 7 to 13 KB per answer in our runs, so it fits easily in the agent's context window. Don't enable the tool's `add_html` option for agent work, and use it in scripts when you need the answer tables.
+
+## Compare AI Mode with Google's organic results and ChatGPT
+
+Set `PROMPT` in `compare_engines.py` and run `python compare_engines.py`. It sends the prompt to AI Mode, a classic Google search, and ChatGPT through the [ScrapingBee ChatGPT API](https://www.scrapingbee.com/documentation/chatgpt/), and compares the cited domains. AI Mode cited many domains outside the organic top 10, and few that ChatGPT also cited, so track each engine as its own channel. The [ScrapingBee Gemini API](https://www.scrapingbee.com/features/gemini/) covers Gemini with the same key.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `first_request.py` | One AI Mode request, printed |
+| `ai_mode_helpers.py` | Text cleaning, source merging, URL normalization, `/goto` resolution |
+| `ai_mode_tracker.py` | Repeated sampling per prompt and country, written to `data/ai_mode_runs.jsonl` |
+| `report.py` | 7-day Markdown report in `data/REPORT.md`, with confidence intervals |
+| `weekly_rates.py` | Weekly mention rates per prompt, country, and brand with DuckDB |
+| `compare_engines.py` | AI Mode vs classic results vs ChatGPT for one prompt |
+| `config.json` | Prompts, brands, countries, runs, concurrency |
+| `output-sample.json` | A shortened real AI Mode response |
+
+## FAQ
+
+### Is there a Google AI Mode API?
+
+Google doesn't document a public API that returns AI Mode answers. With grounding, the Gemini API can base its responses on Google Search results, but those responses aren't the answers AI Mode shows. The ScrapingBee Google API with `search_type=ai_mode` returns the AI Mode answer and its citations as JSON.
+
+### How do I force Google into AI Mode?
+
+In a browser, go to `google.com/aimode`, or add the undocumented `udm=50` parameter to any Google search URL. From a script, a plain HTTP request to either URL returns a JavaScript interstitial, a page that asks the browser to enable JavaScript, instead of the answer. The ScrapingBee Google API returns the AI Mode answer when you set `search_type=ai_mode`.
+
+### How do I scrape Google AI Overviews?
+
+AI Overviews appear on the classic results page, not in AI Mode. Send a classic search to the ScrapingBee Google API and read the `ai_overviews` field. Add `expand_aio=true` when Google shows the overview collapsed.
+
+### How do I track local answers?
+
+Include the location in the prompt, as in "best pizza in Austin, TX" for Austin results. `country_code` sets the country of the request, and the prompt sets the answer's language, so write the prompt in your customers' language. A German prompt with `country_code=de` got a German answer, and English prompts got English answers.
+
+### Is it legal to scrape data from Google?
+
+The rules depend on your country, how you use the data, and the terms that apply to you. Collect logged-out, public answers, and avoid personal data. The [ScrapingBee terms and conditions](https://www.scrapingbee.com/terms-and-conditions/) apply to your use of the API.
+
+## License
+
+MIT

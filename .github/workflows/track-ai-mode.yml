@@ -1,0 +1,47 @@
+name: Track Google AI Mode visibility
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # daily at 06:17 UTC
+  workflow_dispatch:        # run it by hand from the Actions tab
+
+permissions:
+  contents: write           # commit data/ back to the repository
+
+concurrency:
+  group: ai-mode-tracker
+  cancel-in-progress: false
+
+jobs:
+  track:
+    # Runs in your fork, not in this template repository.
+    if: github.repository != 'triposat/google-ai-mode-scraper'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install "httpx>=0.27" "selectolax>=1.0"
+
+      - name: Collect AI Mode answers
+        env:
+          SCRAPINGBEE_API_KEY: ${{ secrets.SCRAPINGBEE_API_KEY }}
+        run: python ai_mode_tracker.py
+
+      - name: Build the report
+        if: ${{ !cancelled() }}   # keep the answers that arrived
+        run: python report.py
+
+      - name: Commit the results
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || git commit -m "AI Mode run $(date -u +%F)"
+          git push

@@ -1,0 +1,39 @@
+{
+  "ai_mode_answer": {
+    "citations": [
+      {
+        "text": "Most leaky kitchen faucets are fixed by [Highlight start] replacing a worn internal cartridge, rubber seat, or O-ring [Highlight end] , which is a straightforward beginner DIY job taking 30 to 60 minutes .",
+        "urls": [
+          "https://www.kohler.com/en/inspiration/articles/how-to/how-to-fix-a-leaky-sink-faucet",
+          "https://www.google.com/goto?url=CAEScgHEIkXXDGNQMShi_sae1Sf9fERSK5vPQdkRD93nrmX00psgEnCCT57LJ8V-suGhRCEISwKfptpJ-lmsCvizo9YTrCiEayCn91ExhbGcmF5HXjmem3wzDulKLTBH0FNCXoZ8QEC_1RB2RxxqoKworeQEhA",
+          "https://www.google.com/goto?url=CAESkwEBxCJF12OmXAnOmycT1jscY_bh5kqIUY0AUiODn3IRLvLWcrXtsowd1_68n06feFAcHcCZ9EhFOquxw9Q4sd_2hOrZG09otNg1ruDZusBmEN_fQniK8TpapJUR8hhNJGQ_TwsvqJQITntTjVQJnW767NXSXq-KrtVNRFbKBvv2CKmpxESR2XhhZTWC4Hm7Tvy0HO8"
+        ]
+      },
+      {
+        "text": "Because kitchen faucets use different internal valves, the best approach is to disassemble the faucet first, take the worn part to a hardware store to match it exactly, and reassemble.",
+        "urls": [
+          "https://www.youtube.com/watch?v=F4LeAVpTdds"
+        ]
+      }
+    ],
+    "links": [
+      {
+        "publisher": "YouTube",
+        "text": "EASY FIX! Kitchen Faucet Leaking? How to fix a leaky kitchen faucet in 1 ...",
+        "url": "https://www.google.com/goto?url=CAESZgHEIkXX8aQPxkqf3fjJNqr2qDT3LsXuNTMqcXLG1OARnhVRIrM7sULzRVW9qvWwkeV76pPPHdUpY2wfDJ0eNyklXD0Ekz1RehdIotD2Xe_73QQHrzr6AjLmG8CzbyOp7GHN8HEqEQ"
+      },
+      {
+        "publisher": "YouTube",
+        "text": "HOW TO FIX A LEAKY KITCHEN FAUCET",
+        "url": "https://www.google.com/goto?url=CAESZgHEIkXXHffjRrkVq7-iJCeGC0Xrxun6o1nrPcEemoO_g8F5qbxGS_Jf7Ee0f5MHg6X9hCUla3XBYcLRxkJ1nuOmAVoxXZu3wmx9wDcy7tTIeRrSQjWPkgHmq4Gz9k7g3DOwgbC93w"
+      }
+    ],
+    "prompt": "how to fix a leaking kitchen faucet",
+    "response_text": "Most leaky kitchen faucets are fixed by [Highlight start] replacing a worn internal cartridge, rubber seat, or O-ring [Highlight end] , which is a straightforward beginner DIY job taking 30 to 60 minutes . Because kitchen faucets use different internal valves, the best approach is to disassemble the faucet first, take the worn part to a hardware store to match it exactly, and reassemble. What You’ll Need Tools Adjustable wrench or tongue-and-groove pliers Allen wrench (hex key) set Flathead and Phillips screwdrivers Needle-nose pliers Rag or towel (to plug the drain and protect chrome finishes ..."
+  },
+  "meta_data": {
+    "url": "https://www.google.com/search?hl=en&gl=us&uule=w+CAIQICINVW5pdGVkIFN0YXRlcw&udm=50&q=how+to+fix+a+leaking+kitchen+faucet&mstk=AUtExfBVjopOeZlFxEc1yW2UTT8MJ-aUry2OGm1Eg_ylTOPuoKwzxsPiQcnLQ7DoI8G63ebI-9JNfSYnDs7geDpjRjOUTdsxzde2rWulgmVaLKEKqEOWV1ZWgRhsE77z4hLyMCnLqqxAVZPf9ei_2Vwbr-KdUmXONI-YTSU&csuir=1"
+  },
+  "organic_results": [],
+  "ai_overviews": []
+}

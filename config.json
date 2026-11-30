@@ -1,0 +1,12 @@
+{
+  "prompts": [
+    "best noise cancelling headphones under $200",
+    "best crm for a 10 person sales team"
+  ],
+  "brands": ["Sony", "Bose", "Soundcore", "Sennheiser", "JBL",
+             "HubSpot", "Pipedrive", "Zoho", "Salesforce"],
+  "countries": ["us", "gb"],
+  "runs": 3,
+  "concurrency": 5,
+  "add_html": true
+}
