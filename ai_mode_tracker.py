@@ -28,6 +28,7 @@ DATA = pathlib.Path("data")
 OUTPUT = DATA / f"ai_mode_runs-{datetime.now(timezone.utc):%Y-%m}.jsonl"
 CACHE_FILE = DATA / "goto_cache.json"  # resolved links, reused across runs
 CACHE_MAX = 20_000  # newest entries kept, about 5 MB
+SPENT = []  # credits of every answered request, empty answers included
 
 
 def mention_sentences(text, brand):
@@ -49,7 +50,9 @@ async def ask_ai_mode(client, prompt, country, retries=3):
         except httpx.TransportError:  # timeouts and dropped connections
             resp = None
         if resp is not None and resp.status_code == 200:
-            return resp.json(), int(resp.headers.get("spb-cost", 0))
+            cost = int(resp.headers.get("spb-cost", 0))
+            SPENT.append(cost)
+            return resp.json(), cost
         if resp is not None and resp.status_code in (400, 401, 403):
             raise RuntimeError(f"{prompt!r} [{country}] {resp.text[:150]}")
         if attempt < retries:
@@ -112,7 +115,7 @@ async def main():
             for job in asyncio.as_completed(jobs):
                 try:
                     row = await job
-                except (RuntimeError, ValueError) as err:  # ValueError: bad JSON
+                except Exception as err:  # one bad answer never stops the others
                     failed.append(str(err))
                     print("failed:", err, flush=True)  # logged even on a timeout
                     continue
@@ -121,7 +124,7 @@ async def main():
                 rows.append(row)
     newest = dict(list(cache.items())[-CACHE_MAX:])
     CACHE_FILE.write_text(json.dumps(newest), encoding="utf-8")
-    print(f"{len(rows)} answers, {sum(r['credits'] for r in rows)} credits, "
+    print(f"{len(rows)} answers, {sum(SPENT)} credits, "
           f"{len(failed)} failed")
     report(rows)
     if failed:

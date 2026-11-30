@@ -89,7 +89,7 @@ Read `links` and `citations` with `.get()`, because some answers lack one of the
 
 The API returns source links exactly as Google serves them, and most URLs in `links` are `https://www.google.com/goto?url=...` redirects. A `GET` request that doesn't follow redirects returns the destination in the `Location` header. A `HEAD` request returns HTTP 200 with no `Location` header, so it can't resolve them. [ScrapingBee's guide to Google's /goto redirect URLs](https://www.scrapingbee.com/blog/google-goto-redirect-urls/) covers the token format. At high volume, resolve only the links you report on, lower `GOTO_LIMIT` in `ai_mode_helpers.py`, and spread the lookups across the day, because Google can rate-limit an IP address that sends too many requests and serve its `/sorry` page instead.
 
-`ai_mode_helpers.resolve_goto()` resolves each unique link once, caches the result, and sends at most 5 concurrently, because each one is a request from your machine to Google, not through ScrapingBee. It resolves only google.com/goto links and returns any other URL unchanged. A link that doesn't resolve is kept and labeled `unresolved`, so a timeout never appears as a `google.com` citation. Each unresolved link hides a real domain, so if `unresolved` appears in the report, the other domain counts may be slightly low.
+`ai_mode_helpers.resolve_goto()` resolves each unique link once, caches the result, and sends at most 5 concurrently, because each one is a request from your machine to Google. It resolves only google.com/goto links and returns any other URL unchanged. A link that doesn't resolve is kept and labeled `unresolved`, so a timeout never appears as a `google.com` citation. Each unresolved link hides a real domain, so if `unresolved` appears in the report, the other domain counts may be slightly low.
 
 ## Track brand visibility
 
@@ -154,7 +154,7 @@ A rate from 3 answers has a wide confidence interval (2 of 3 is 21% to 94% at 95
 | interakt.shop | 4/6 (67%, likely 30% to 90%) |
 ```
 
-`weekly_rates.py` gives mention rates per calendar week across all history, with one DuckDB query (`python -m pip install duckdb`). Weeks start on Monday in UTC. It shows no confidence intervals, and the current week counts only the days so far.
+`weekly_rates.py` gives mention rates per calendar week across all history, with one DuckDB query (`python -m pip install duckdb`). Weeks start on Monday in UTC. It shows no confidence intervals, a week in which a brand wasn't mentioned has no row for that brand, and the current week counts only the days so far.
 
 ## Run it daily on GitHub Actions
 
