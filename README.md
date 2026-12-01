@@ -21,7 +21,7 @@ git clone https://github.com/triposat/google-ai-mode-scraper.git
 cd google-ai-mode-scraper
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install "httpx>=0.27" "selectolax>=1.0"
+python -m pip install "httpx==0.29.0" "selectolax==1.0.2"
 export SCRAPINGBEE_API_KEY="YOUR_API_KEY"
 python first_request.py
 ```
@@ -33,7 +33,7 @@ git clone https://github.com/triposat/google-ai-mode-scraper.git
 cd google-ai-mode-scraper
 py -m venv .venv
 .venv\Scripts\Activate.ps1
-python -m pip install "httpx>=0.27" "selectolax>=1.0"
+python -m pip install "httpx==0.29.0" "selectolax==1.0.2"
 $env:SCRAPINGBEE_API_KEY="YOUR_API_KEY"
 python first_request.py
 ```
@@ -77,7 +77,7 @@ Read `ai_mode_answer` for AI Mode results. Classic searches use other keys, such
 
 | Field | What it holds |
 |---|---|
-| `ai_mode_answer.response_text` | The answer text, with `[Highlight start]` and `[Highlight end]` markers |
+| `ai_mode_answer.response_text` | The answer text, with `[Highlight start]` and `[Highlight end]` markers and sometimes inline source labels, which `clean_text()` removes |
 | `ai_mode_answer.citations` | Passages from the answer, each with its source URLs |
 | `ai_mode_answer.links` | Source cards with a `publisher` name, a `text` title, and a `url` |
 | `ai_mode_answer.prompt` | The prompt that Google answered |
@@ -87,9 +87,9 @@ Read `links` and `citations` with `.get()`, because some answers lack one of the
 
 ## Resolve google.com/goto links
 
-The API returns source links exactly as Google serves them, and most URLs in `links` are `https://www.google.com/goto?url=...` redirects. A `GET` request that doesn't follow redirects returns the destination in the `Location` header. A `HEAD` request returns HTTP 200 with no `Location` header, so it can't resolve them. [ScrapingBee's guide to Google's /goto redirect URLs](https://www.scrapingbee.com/blog/google-goto-redirect-urls/) covers the token format. At high volume, resolve only the links you report on, lower `GOTO_LIMIT` in `ai_mode_helpers.py`, and spread the lookups across the day, because Google can rate-limit an IP address that sends too many requests and serve its `/sorry` page instead.
+The API returns source links exactly as Google serves them, and most URLs in `links` are `https://www.google.com/goto?url=...` redirects. A `GET` request that doesn't follow redirects returns the destination in the `Location` header. A `HEAD` request returns HTTP 200 with no `Location` header, so it can't resolve them. [ScrapingBee's guide to Google's /goto redirect URLs](https://www.scrapingbee.com/blog/google-goto-redirect-urls/) covers the token format. Each lookup is a direct request to Google, so keep the lookups to the links you actually need, and stop when Google starts returning its `/sorry` page.
 
-`ai_mode_helpers.resolve_goto()` resolves each unique link once, caches the result, and sends at most 5 concurrently, because each one is a request from your machine to Google. It resolves only google.com/goto links and returns any other URL unchanged. A link that doesn't resolve is kept and labeled `unresolved`, so a timeout never appears as a `google.com` citation. Each unresolved link hides a real domain, so if `unresolved` appears in the report, the other domain counts may be slightly low.
+`ai_mode_helpers.resolve_goto()` resolves each unique link once, caches the result, and sends at most 5 concurrently, because each one is a request from your machine to Google. It resolves only google.com/goto links and returns any other URL unchanged. After the first `/sorry` page, it sends no more lookups in that run. A link that doesn't resolve is kept and labeled `unresolved`, so a timeout never appears as a `google.com` citation. Each unresolved link hides a real domain, so if `unresolved` appears in the report, the other domain counts may be slightly low.
 
 ## Track brand visibility
 
@@ -127,7 +127,7 @@ python report.py
 
 The tracker appends each answer as one line to a monthly JSON Lines file, such as `data/ai_mode_runs-2026-11.jsonl`, so you can show the exact answers that produced any rate. Each row holds the full answer, the resolved URLs, the brands found, every sentence that names each brand (`mentions`), and the credits used. Each answer is written as soon as it arrives, so one failed request never discards answers you already paid for. If Google returns no answer text, the tracker counts it as a failure and excludes it from the brand rates.
 
-A mention isn't a recommendation. Across 2 tracker runs, Salesforce was named in all 12 CRM answers (5 distinct texts), and 11 of them advised against it for a 10-person team, for example "Avoid massive enterprise suites like Salesforce at this size." Read the `mentions` sentences in the data file before you report a rate.
+A mention isn't a recommendation. Across 2 tracker runs, Salesforce was named in all 12 CRM answers (5 distinct texts), and 11 of them advised against it for a 10-person team, for example "Avoid massive enterprise suites like Salesforce at this size." Read the `mentions` sentences before you report a rate. `read_mentions.py` prints them for one brand, with each answer's country and time.
 
 Shopping and software answers can include a comparison table, sometimes with prices. The tracker requests `add_html=true` and stores each table in a `tables` field, separate from the answer text in `response_text`. Each response is then 1 to 2 MB, so set `"add_html": false` in `config.json` if your prompts don't produce tables.
 
@@ -154,7 +154,7 @@ A rate from 3 answers has a wide confidence interval (2 of 3 is 21% to 94% at 95
 | interakt.shop | 4/6 (67%, likely 30% to 90%) |
 ```
 
-`weekly_rates.py` gives mention rates per calendar week across all history, with one DuckDB query (`python -m pip install duckdb`). Weeks start on Monday in UTC. It shows no confidence intervals, a week in which a brand wasn't mentioned has no row for that brand, and the current week counts only the days so far.
+`weekly_rates.py` gives mention rates per calendar week across all history, with one DuckDB query (`python -m pip install "duckdb==2.0.1"`). Weeks start on Monday in UTC. It shows no confidence intervals, a week in which a brand wasn't mentioned has no row for that brand, and the current week counts only the days so far.
 
 ## Run it daily on GitHub Actions
 
@@ -217,6 +217,7 @@ Set `PROMPT` in `compare_engines.py` and run `python compare_engines.py`. It sen
 | `ai_mode_tracker.py` | Repeated sampling per prompt and country, written to monthly files in `data/` |
 | `report.py` | 7-day Markdown report in `data/REPORT.md`, with confidence intervals |
 | `weekly_rates.py` | Weekly mention rates per prompt, country, and brand with DuckDB |
+| `read_mentions.py` | Every sentence that names one brand, from all monthly files |
 | `compare_engines.py` | AI Mode vs classic results vs ChatGPT for one prompt |
 | `config.json` | Prompts, brands, countries, runs, concurrency |
 | `pyproject.toml` | Python version and dependencies |

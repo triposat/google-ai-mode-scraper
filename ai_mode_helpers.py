@@ -7,13 +7,18 @@ import httpx
 from selectolax.lexbor import LexborHTMLParser
 
 HIGHLIGHT = re.compile(r"\s*\[Highlight (?:start|end)\]\s*")
+# Inline source labels, such as "Reddit · r/SaaS +2" after a word joiner
+SOURCE_LABEL = re.compile(
+    r"\u2060\s*[^\u00b7\u2060]{1,40}?\s\u00b7\s(?:\S+(?:\s\S+){0,4}?\s\+\d+|\S+)")
 TRACKING_PARAMS = {"srsltid", "utm_source", "utm_medium", "utm_campaign"}
 GOTO_LIMIT = asyncio.Semaphore(5)  # max goto lookups sent to google.com at the same time
+GOOGLE_SORRY = asyncio.Event()  # set once Google serves its /sorry page
 
 
 def clean_text(text):
-    """Remove the highlight markers and collapse whitespace."""
-    return " ".join(HIGHLIGHT.sub(" ", text or "").split())
+    """Remove highlight markers and source labels, and collapse whitespace."""
+    text = SOURCE_LABEL.sub(" ", text or "").replace("\u2060", " ")
+    return " ".join(HIGHLIGHT.sub(" ", text).split())
 
 
 def source_urls(answer):
@@ -65,6 +70,8 @@ async def resolve_goto(client, url, cache):
         return url
     if url in cache:
         return cache[url]
+    if GOOGLE_SORRY.is_set():
+        return url  # Google is rate-limiting this IP: send no more lookups
     async with GOTO_LIMIT:
         try:
             # GET without following the redirect, then read Location.
@@ -74,6 +81,8 @@ async def resolve_goto(client, url, cache):
     location = urlsplit(resp.headers.get("location", ""))
     rate_limited = (location.netloc.endswith("google.com")
                     and location.path.startswith("/sorry"))
+    if rate_limited:
+        GOOGLE_SORRY.set()
     if resp.status_code != 302 or rate_limited:
         return url  # not resolved: keep the raw link and don't cache it
     cache[url] = location.geturl()
